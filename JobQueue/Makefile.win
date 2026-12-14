@@ -1,0 +1,52 @@
+# Project: JobQueue
+# Makefile created by Embarcadero Dev-C++ 6.3
+
+CPP      = g++.exe
+CC       = gcc.exe
+WINDRES  = windres.exe
+OBJ      = src/main.o src/job.o src/logger.o src/sha256.o src/job_types.o src/journal.o src/job_manager.o src/api_server.o src/config.o
+LINKOBJ  = src/main.o src/job.o src/logger.o src/sha256.o src/job_types.o src/journal.o src/job_manager.o src/api_server.o src/config.o
+LIBS     = -L"C:/Program Files (x86)/Embarcadero/Dev-Cpp/TDM-GCC-64/lib" -L"C:/Program Files (x86)/Embarcadero/Dev-Cpp/TDM-GCC-64/x86_64-w64-mingw32/lib" -static-libgcc -static -pthread -lws2_32 -lwsock32
+INCS     = -I"C:/Program Files (x86)/Embarcadero/Dev-Cpp/TDM-GCC-64/include" -I"C:/Program Files (x86)/Embarcadero/Dev-Cpp/TDM-GCC-64/x86_64-w64-mingw32/include" -I"C:/Program Files (x86)/Embarcadero/Dev-Cpp/TDM-GCC-64/lib/gcc/x86_64-w64-mingw32/9.2.0/include" -I"src" -I"third_party"
+CXXINCS  = -I"C:/Program Files (x86)/Embarcadero/Dev-Cpp/TDM-GCC-64/include" -I"C:/Program Files (x86)/Embarcadero/Dev-Cpp/TDM-GCC-64/x86_64-w64-mingw32/include" -I"C:/Program Files (x86)/Embarcadero/Dev-Cpp/TDM-GCC-64/lib/gcc/x86_64-w64-mingw32/9.2.0/include" -I"C:/Program Files (x86)/Embarcadero/Dev-Cpp/TDM-GCC-64/lib/gcc/x86_64-w64-mingw32/9.2.0/include/c++" -I"src" -I"third_party"
+BIN      = JobQueue.exe
+CXXFLAGS = $(CXXINCS) -std=c++17 -O2 -Wall -pthread
+CFLAGS   = $(INCS) -std=c++17 -O2 -Wall -pthread
+DEL      = C:\Program Files (x86)\Embarcadero\Dev-Cpp\devcpp.exe INTERNAL_DEL
+
+.PHONY: all all-before all-after clean clean-custom
+
+all: all-before $(BIN) all-after
+
+clean: clean-custom
+	${DEL} $(OBJ) $(BIN)
+
+$(BIN): $(OBJ)
+	$(CPP) $(LINKOBJ) -o $(BIN) $(LIBS)
+
+src/main.o: src/main.cpp
+	$(CPP) -c src/main.cpp -o src/main.o $(CXXFLAGS)
+
+src/job.o: src/job.cpp
+	$(CPP) -c src/job.cpp -o src/job.o $(CXXFLAGS)
+
+src/logger.o: src/logger.cpp
+	$(CPP) -c src/logger.cpp -o src/logger.o $(CXXFLAGS)
+
+src/sha256.o: src/sha256.cpp
+	$(CPP) -c src/sha256.cpp -o src/sha256.o $(CXXFLAGS)
+
+src/job_types.o: src/job_types.cpp
+	$(CPP) -c src/job_types.cpp -o src/job_types.o $(CXXFLAGS)
+
+src/journal.o: src/journal.cpp
+	$(CPP) -c src/journal.cpp -o src/journal.o $(CXXFLAGS)
+
+src/job_manager.o: src/job_manager.cpp
+	$(CPP) -c src/job_manager.cpp -o src/job_manager.o $(CXXFLAGS)
+
+src/api_server.o: src/api_server.cpp
+	$(CPP) -c src/api_server.cpp -o src/api_server.o $(CXXFLAGS)
+
+src/config.o: src/config.cpp
+	$(CPP) -c src/config.cpp -o src/config.o $(CXXFLAGS)

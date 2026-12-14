@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Queue · Panel</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --surface: #ffffff; --text: #1d2330; --muted: #6b7385;
+    --border: #dfe3ea; --accent: #2f6fed; --accent-text: #ffffff;
+    --queued: #8a6d00; --queued-bg: #fff4cc;
+    --running: #0b5cad; --running-bg: #dcecff;
+    --done: #1b6e3c; --done-bg: #dff5e6;
+    --failed: #a12622; --failed-bg: #fde3e1;
+    --cancelled: #555b66; --cancelled-bg: #e9ebef;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171d; --surface: #1d222b; --text: #e6e9ef; --muted: #9aa3b5;
+      --border: #303746; --accent: #5b8cff; --accent-text: #0d1424;
+      --queued: #ffd666; --queued-bg: #3a3112;
+      --running: #8ec1ff; --running-bg: #14304f;
+      --done: #7fdca0; --done-bg: #14361f;
+      --failed: #ff9c97; --failed-bg: #461a18;
+      --cancelled: #b4bac6; --cancelled-bg: #2a2f3a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px;
+           padding: 16px 24px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  h1 { font-size: 18px; margin: 0; }
+  .conn { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: #2fb457; } .dot.bad { background: #e5484d; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .chip { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
+          border: 2px solid transparent; }
+  .chip.active { border-color: var(--text); }
+  main { max-width: 1150px; margin: 0 auto; padding: 20px 24px 48px; display: grid; gap: 20px; }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+  h2 { font-size: 14px; margin: 0 0 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  form { display: grid; grid-template-columns: 180px 130px 1fr auto; gap: 12px; align-items: end; }
+  @media (max-width: 800px) { form { grid-template-columns: 1fr 1fr; } .grow, .submit { grid-column: 1 / -1; } }
+  label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  select, input, textarea, button { font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; }
+  textarea { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; resize: vertical; min-height: 36px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; padding: 8px 18px; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.danger { color: var(--failed); border-color: var(--failed); background: transparent; padding: 3px 10px; font-size: 12px; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 10px; font-size: 13px; }
+  .toolbar .spacer { flex: 1; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  tr.row:hover { background: var(--bg); cursor: pointer; }
+  td.id { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .badge { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .s-queued { color: var(--queued); background: var(--queued-bg); }
+  .s-running { color: var(--running); background: var(--running-bg); }
+  .s-done { color: var(--done); background: var(--done-bg); }
+  .s-failed { color: var(--failed); background: var(--failed-bg); }
+  .s-cancelled { color: var(--cancelled); background: var(--cancelled-bg); }
+  tr.details td { white-space: normal; background: var(--bg); }
+  pre { margin: 0; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+  .empty { padding: 28px; text-align: center; color: var(--muted); }
+  .pager { display: flex; align-items: center; gap: 10px; justify-content: flex-end; margin-top: 12px; color: var(--muted); }
+  #toast { position: fixed; right: 20px; bottom: 20px; padding: 10px 16px; border-radius: 8px; color: #fff;
+           background: #1d2330; opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; max-width: 420px; }
+  #toast.show { opacity: 1; transform: none; } #toast.err { background: #b42318; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Job Queue</h1>
+  <div class="conn"><span id="dot" class="dot"></span><span id="connText">conectando…</span></div>
+  <div class="chips" id="chips"></div>
+</header>
+
+<main>
+  <section>
+    <h2>Nuevo trabajo</h2>
+    <form id="createForm" autocomplete="off">
+      <label>Tipo
+        <select id="fType">
+          <option value="sleep">sleep</option>
+          <option value="hash_file">hash_file</option>
+          <option value="flaky">flaky (fallos simulados)</option>
+        </select>
+      </label>
+      <label>Prioridad (5 = alta)
+        <select id="fPriority">
+          <option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option>
+        </select>
+      </label>
+      <label class="grow">Payload (JSON)
+        <textarea id="fPayload" rows="1" spellcheck="false"></textarea>
+      </label>
+      <div class="submit"><button class="primary" id="fSubmit" type="submit">Encolar</button></div>
+    </form>
+  </section>
+
+  <section>
+    <h2>Trabajos</h2>
+    <div class="toolbar">
+      <label style="display:flex;flex-direction:row;align-items:center;gap:6px">Estado
+        <select id="fStatus">
+          <option value="">todos</option><option>queued</option><option>running</option>
+          <option>done</option><option>failed</option><option>cancelled</option>
+        </select>
+      </label>
+      <label style="display:flex;flex-direction:row;align-items:center;gap:6px">Por página
+        <select id="fLimit"><option>10</option><option selected>25</option><option>50</option><option>100</option></select>
+      </label>
+      <span class="spacer"></span>
+      <label style="display:flex;flex-direction:row;align-items:center;gap:6px">
+        <input type="checkbox" id="fAuto" checked style="padding:0"> Actualizar cada 2 s
+      </label>
+      <button id="fRefresh" type="button">Actualizar</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>ID</th><th>Tipo</th><th>Prio</th><th>Estado</th><th>Intentos</th><th>Creado</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" class="empty" hidden>No hay trabajos con este filtro.</div>
+    </div>
+    <div class="pager">
+      <span id="pageInfo"></span>
+      <button id="prev" type="button">‹ Anterior</button>
+      <button id="next" type="button">Siguiente ›</button>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const STATUSES = ["queued", "running", "done", "failed", "cancelled"];
+const SAMPLES = {
+  sleep: '{"ms": 3000}',
+  hash_file: '{"text": "hola mundo"}',
+  flaky: '{"fail_times": 2}'
+};
+const $ = (id) => document.getElementById(id);
+const state = { offset: 0, total: 0, expanded: new Set(), timer: null };
+
+function toast(msg, isErr) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "show" + (isErr ? " err" : "");
+  clearTimeout(toast.h);
+  toast.h = setTimeout(() => { t.className = ""; }, 3500);
+}
+
+async function api(method, path, body) {
+  const res = await fetch(path, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try { data = await res.json(); } catch (_) { /* cuerpo vacío */ }
+  if (!res.ok) {
+    const msg = data && data.error ? data.error.message : "HTTP " + res.status;
+    const err = new Error(msg); err.status = res.status; throw err;
+  }
+  return data;
+}
+
+function el(tag, props, ...children) {
+  const e = document.createElement(tag);
+  if (props) Object.assign(e, props);
+  for (const c of children) e.append(c);
+  return e;
+}
+
+function fmtTime(ms) {
+  if (!ms) return "—";
+  return new Date(ms).toLocaleTimeString([], { hour12: false }) + " " +
+         new Date(ms).toLocaleDateString([], { day: "2-digit", month: "short" });
+}
+
+function renderChips(stats) {
+  const box = $("chips");
+  box.replaceChildren();
+  const current = $("fStatus").value;
+  const all = el("span", { className: "chip" + (current === "" ? " active" : ""), textContent: "todos" });
+  all.style.background = "var(--cancelled-bg)"; all.style.color = "var(--cancelled)";
+  all.onclick = () => setFilter("");
+  box.append(all);
+  for (const s of STATUSES) {
+    const chip = el("span", {
+      className: "chip s-" + s + (current === s ? " active" : ""),
+      textContent: s + " " + (stats ? stats.jobs[s] : "–"),
+    });
+    chip.onclick = () => setFilter(s);
+    box.append(chip);
+  }
+}
+
+function setFilter(s) { $("fStatus").value = s; state.offset = 0; refresh(); }
+
+function renderRows(items) {
+  const tbody = $("rows");
+  tbody.replaceChildren();
+  $("empty").hidden = items.length > 0;
+  for (const j of items) {
+    const tr = el("tr", { className: "row" });
+    tr.onclick = () => {
+      state.expanded.has(j.id) ? state.expanded.delete(j.id) : state.expanded.add(j.id);
+      refresh();
+    };
+    tr.append(
+      el("td", { className: "id", textContent: j.id.slice(0, 8), title: j.id }),
+      el("td", { textContent: j.type }),
+      el("td", { textContent: j.priority }),
+      el("td", {}, el("span", { className: "badge s-" + j.status, textContent: j.status })),
+      el("td", { textContent: j.attempts }),
+      el("td", { textContent: fmtTime(j.created_at) }),
+    );
+    const act = el("td");
+    if (j.status === "queued") {
+      const b = el("button", { className: "danger", textContent: "Cancelar" });
+      b.onclick = (ev) => { ev.stopPropagation(); cancelJob(j.id); };
+      act.append(b);
+    }
+    tr.append(act);
+    tbody.append(tr);
+
+    if (state.expanded.has(j.id)) {
+      const d = el("tr", { className: "details" });
+      const td = el("td", { colSpan: 7 });
+      const info = {
+        id: j.id, payload: j.payload, result: j.result, error: j.error,
+        updated_at: fmtTime(j.updated_at),
+        next_retry_at: j.status === "queued" && j.next_run_at ? fmtTime(j.next_run_at) : null,
+      };
+      td.append(el("pre", { textContent: JSON.stringify(info, null, 2) }));
+      d.append(td);
+      tbody.append(d);
+    }
+  }
+}
+
+function renderPager(shown) {
+  const limit = Number($("fLimit").value);
+  const from = state.total === 0 ? 0 : state.offset + 1;
+  $("pageInfo").textContent = from + "–" + (state.offset + shown) + " de " + state.total;
+  $("prev").disabled = state.offset === 0;
+  $("next").disabled = state.offset + limit >= state.total;
+}
+
+let inFlight = false;
+async function refresh() {
+  if (inFlight) return;
+  inFlight = true;
+  try {
+    const limit = Number($("fLimit").value);
+    const status = $("fStatus").value;
+    const q = new URLSearchParams({ limit, offset: state.offset });
+    if (status) q.set("status", status);
+    const [list, stats] = await Promise.all([api("GET", "/jobs?" + q), api("GET", "/stats")]);
+    if (list.items.length === 0 && state.offset > 0 && list.total > 0) {
+      state.offset = Math.max(0, Math.floor((list.total - 1) / limit) * limit);
+      inFlight = false; return refresh();
+    }
+    state.total = list.total;
+    renderChips(stats);
+    renderRows(list.items);
+    renderPager(list.items.length);
+    $("dot").className = "dot " + (stats.accepting ? "ok" : "bad");
+    $("connText").textContent = stats.accepting
+      ? "conectado · " + stats.workers + " workers · activo " + stats.uptime_seconds + " s"
+      : "apagándose…";
+  } catch (e) {
+    $("dot").className = "dot bad";
+    $("connText").textContent = "sin conexión con el servicio";
+  } finally {
+    inFlight = false;
+  }
+}
+
+async function cancelJob(id) {
+  try {
+    await api("DELETE", "/jobs/" + encodeURIComponent(id));
+    toast("Trabajo cancelado");
+  } catch (e) {
+    toast(e.status === 409 ? "Ya no se puede cancelar: " + e.message : e.message, true);
+  }
+  refresh();
+}
+
+$("createForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  let payload;
+  try { payload = $("fPayload").value.trim() ? JSON.parse($("fPayload").value) : {}; }
+  catch (_) { return toast("El payload no es JSON válido", true); }
+  $("fSubmit").disabled = true;
+  try {
+    const r = await api("POST", "/jobs", {
+      type: $("fType").value, payload, priority: Number($("fPriority").value),
+    });
+    toast("Trabajo encolado: " + r.id.slice(0, 8));
+    state.offset = 0;
+  } catch (e) { toast(e.message, true); }
+  $("fSubmit").disabled = false;
+  refresh();
+});
+
+$("fType").addEventListener("change", () => { $("fPayload").value = SAMPLES[$("fType").value]; });
+$("fStatus").addEventListener("change", () => { state.offset = 0; refresh(); });
+$("fLimit").addEventListener("change", () => { state.offset = 0; refresh(); });
+$("fRefresh").addEventListener("click", refresh);
+$("prev").addEventListener("click", () => { state.offset = Math.max(0, state.offset - Number($("fLimit").value)); refresh(); });
+$("next").addEventListener("click", () => { state.offset += Number($("fLimit").value); refresh(); });
+$("fAuto").addEventListener("change", schedule);
+
+function schedule() {
+  clearInterval(state.timer);
+  if ($("fAuto").checked) state.timer = setInterval(refresh, 2000);
+}
+
+$("fPayload").value = SAMPLES.sleep;
+renderChips(null);
+schedule();
+refresh();
+</script>
+</body>
+</html>
